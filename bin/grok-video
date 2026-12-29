@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # grok-video: make a short video with xAI's Grok Imagine through the Grok CLI (`grok`),
-# paid for by the logged-in grok.com subscription (SuperGrok). No API key.
+# paid for by the logged-in grok.com account (The X Subscription, formerly SuperGrok). No API key.
 # A subpowers painter (https://github.com/itsluisc/subpowers), same contract as grok-image.
 #
 # HOW IT WORKS (grok 1.0.41, measured 2026-09-26):
@@ -149,8 +149,8 @@ if [[ -z "$saved" || ! -f "$saved" ]]; then
   if [[ $rc -eq 124 || $rc -eq 142 ]]; then echo "$me: timed out after ${tmo}s" >&2
   elif [[ -n "$terr" ]]; then
     echo "$me: reference_to_video failed: $terr" >&2
-    grep -qi "SuperGrok feature" <<<"$terr" && exit 4
     grep -qi "zero data retention" <<<"$terr" && echo "$me: fix: run grok, type /privacy and choose Opt in, or set up a video storage bucket (https://docs.x.ai/build/settings/zdr-video-storage)" >&2
+    grep -qiE "SuperGrok feature|X Subscription" <<<"$terr" && exit 4
   elif [[ "$(field calls)" == "0" ]]; then echo "$me: grok never called reference_to_video (exit $rc)" >&2
   else echo "$me: no video was saved (exit $rc)" >&2; fi
   echo "(stream log: $log)" >&2; exit 1
@@ -167,7 +167,7 @@ vlist=""; for v in ${voices[@]+"${voices[@]}"}; do vlist="${vlist:+$vlist }$v"; 
   echo "  date: $(date '+%Y-%m-%d %H:%M:%S %z')"
   echo "  grok: $(grok --version 2>/dev/null | head -n 1)"
   echo "  auth: grok.com session (API-key auth disabled for this call)"
-  echo "  tool: reference_to_video (xAI Grok Imagine video, model chosen server-side)"
+  echo "  tool: reference_to_video (xAI Grok Imagine video; model the grok CLI asks for (1.0.77+): grok-imagine-video-1.5; the answering id is not reported back)"
   echo "  driver model: ${driver:-grok default} (reasoning ${effort})"
   echo "  prompt relayed verbatim: ${verbatim}"
   echo "  first frame: ${first:-none} | last frame: ${last:-none} | references: ${#refs[@]} | voices: ${vlist:-none}"
