@@ -470,7 +470,11 @@ for f in json.loads(sys.argv[1])["frames"]: print(" ".join(str(f).split()))' "$j
   doctor) exec bash "$here/doctor" "$@" ;;
   powers)
     for p in $ORDER; do
-      if has "$p"; then printf 'image  %-12s ON\n' "$p"; else printf 'image  %-12s OFF  (subpowers doctor shows how to connect it)\n' "$p"; fi
+      # Logged in is not the same as able to paint: a painter whose helper answered but never
+      # reached the image tool leaves a note, and its next good paint removes it.
+      if ! has "$p"; then printf 'image  %-12s OFF  (subpowers doctor shows how to connect it)\n' "$p"
+      elif [[ -s "$HOME_DIR/broken-$p" ]]; then printf 'image  %-12s BROKEN  (logged in, but its last paint failed: %s; recheck: subpowers doctor --smoke)\n' "$p" "$(head -n 1 "$HOME_DIR/broken-$p")"
+      else printf 'image  %-12s ON\n' "$p"; fi
     done
     ;;
   update)
