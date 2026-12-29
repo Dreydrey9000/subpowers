@@ -5,11 +5,7 @@
 # selectors are scrubbed from agy's environment. The Antigravity painter of subpowers
 # (https://github.com/itsluisc/subpowers); same contract as bin/chatgpt-image.
 #
-# WHO PAINTS (read from agy 1.2.11 on 2026-09-25 and agy 1.6.5 on 2026-12-28, not guessed):
-#   route    agy 1.2 gave the helper `generate_image` itself. agy 1.6 moved it into a
-#            built-in `image-generator` subagent: the helper has no image tool of its
-#            own, and told not to use a subagent it answers in text and paints nothing.
-#            The door allows both routes and records which one ran in the receipt.
+# WHO PAINTS (read from agy 1.2.11 on 2026-09-25, not guessed):
 #   painter  agy's built-in `generate_image` tool. Its arguments are Prompt,
 #            ImageName, ImagePaths (max 3 references) and AspectRatio
 #            (1:1 2:3 3:2 3:4 4:3 9:16 16:9). There is NO model argument: the
@@ -17,8 +13,7 @@
 #            reply (imageGenerationModelIds), so the painter is SERVER-CHOSEN and
 #            this door cannot pin or downgrade it. On 2026-09-25 every run recorded
 #            model_name "gemini-3.1-flash-image" in the step, which is Gemini 3.1
-#            Flash Image = Nano Banana 2 (GA 2026-05-28 per Google's model page);
-#            on 2026-12-28 (agy 1.6.5) it recorded "gemini-nano-banana-3".
+#            Flash Image = Nano Banana 2 (GA 2026-05-28 per Google's model page).
 #            The door reads that name back out of the conversation store after
 #            every run and writes it into the sidecar, so a server-side switch
 #            shows up the same day.
@@ -58,9 +53,6 @@
 # beside every image. Prints the output path on stdout; provenance on stderr.
 # Exit codes: 2 usage, 3 not logged in, 5 painted but not delivered, 75 lease busy,
 # 127 agy missing, 1 other.
-# A run where the helper answers but never reaches the image tool leaves a note at
-# $SUBPOWERS_HOME/broken-antigravity (`subpowers powers` and `doctor` read it); the
-# next good paint removes it.
 set -euo pipefail
 
 # Per-user defaults: KEY=value lines in ~/.subpowers/config ($SUBPOWERS_HOME/config),
@@ -162,7 +154,6 @@ token="$HOME/.gemini/antigravity-cli/antigravity-oauth-token"
 printf '#!/bin/sh\necho "[antigravity-image] browser launch blocked: agy wants a login. Run agy once in a terminal." >&2\nexit 88\n' > "$shim/open"
 chmod 700 "$shim/open"
 log="$root/agy.jsonl"; err="$root/agy.err"
-health="${SUBPOWERS_HOME:-$HOME/.subpowers}/broken-antigravity"
 
 agy_env() {
   env -u GEMINI_API_KEY -u GOOGLE_API_KEY -u GOOGLE_GENAI_USE_VERTEXAI \
@@ -214,12 +205,11 @@ for r in ${refs[@]+"${refs[@]}"}; do
   ref_list="${ref_list:+$ref_list, }\"$work/$local_name\""
 done
 
-rules="- The image comes from exactly one generate_image call. Set Prompt to the PROMPT above copied verbatim (do not rewrite, shorten or embellish it), AspectRatio to \"${aspect}\", and ImageName to \"door_image\".
-- If generate_image is one of your own tools, call it yourself. If it is not, invoke the built-in image-generator subagent exactly once and tell it to make that one generate_image call with exactly those arguments, the Prompt word for word.
-- Do not use run_command, Python, curl, an API key, a browser, any other subagent, or any MCP tool. Do not create, copy or edit any file yourself.
-- After the image is saved, reply with only the absolute path it was saved to."
+rules="- Call the built-in generate_image tool exactly once. Set Prompt to the PROMPT above copied verbatim (do not rewrite, shorten or embellish it), AspectRatio to \"${aspect}\", and ImageName to \"door_image\".
+- Do not use run_command, Python, curl, an API key, a browser, a subagent, or any MCP tool. Do not create, copy or edit any file yourself.
+- After the tool returns, reply with only the absolute path the tool saved the image to."
 if [[ $n -eq 0 ]]; then
-  task="Create one brand new image with the built-in generate_image tool.
+  task="Use your built-in generate_image tool to create one brand new image.
 
 PROMPT: ${prompt}
 
@@ -229,7 +219,7 @@ ${rules}
 else
   task="There are ${n} reference image(s) at these absolute paths: [${ref_list}]
 
-Create one NEW image with the built-in generate_image tool, and pass ALL of those paths in ImagePaths (through the subagent too) so the image model sees them.
+Use your built-in generate_image tool to create one NEW image, and pass ALL of those paths in ImagePaths so the image model sees them.
 
 PROMPT: ${prompt}
 
@@ -294,47 +284,37 @@ for line in open(log, errors="replace"):
     if su.get("tool_name") == "generate_image" and su.get("state") == "DONE":
         tool_s = su.get("duration_seconds", tool_s)
     if ev.get("result"): response = ev["result"].get("response", "")
-root = os.path.join(profile, "antigravity-cli")
-brain = os.path.join(root, "brain", cid)
-# agy 1.6 paints in an image-generator subagent: the tool call, the media record and
-# the model name are in the subagent's conversation, the file in the helper's.
-subdir = os.path.join(brain, ".system_generated", "subagents")
-subs = sorted(f[:-5] for f in os.listdir(subdir) if f.endswith(".json")) if cid and os.path.isdir(subdir) else []
-cids = ([cid] if cid else []) + subs
-calls = []; media = []; route = ""
-for c in cids:
-    tf = os.path.join(root, "brain", c, ".system_generated", "logs", "transcript_full.jsonl")
-    if not os.path.exists(tf): continue
+brain = os.path.join(profile, "antigravity-cli", "brain", cid)
+calls = []; media = []
+tf = os.path.join(brain, ".system_generated", "logs", "transcript_full.jsonl")
+if cid and os.path.exists(tf):
     for line in open(tf, errors="replace"):
         try: st = json.loads(line)
         except Exception: continue
         for tc in st.get("tool_calls") or []:
-            if tc.get("name") == "generate_image":
-                calls.append(tc.get("args") or {})
-                route = "direct" if c == cid else "image-generator subagent"
+            if tc.get("name") == "generate_image": calls.append(tc.get("args") or {})
         for md in st.get("media") or []:
             u = md.get("uri", "")
             if str(md.get("mime_type", "")).startswith("image/") and u.startswith("file://"):
                 media.append(u[7:])
 saved = next((p for p in reversed(media) if os.path.isfile(p)), "")
-if not saved:
-    imgs = [p for c in cids for p in glob.glob(os.path.join(root, "brain", c, "*"))
-            if p.lower().endswith((".jpg", ".jpeg", ".png", ".webp"))]
+if not saved and cid:
+    imgs = [p for p in glob.glob(os.path.join(brain, "*")) if p.lower().endswith((".jpg", ".jpeg", ".png", ".webp"))]
     if imgs: saved = max(imgs, key=os.path.getmtime)
 # The step record in the conversation store carries model_name as a
 # length-prefixed protobuf string; read it back exactly, never by pattern alone.
 models = []
-for c in cids:
-    db = os.path.join(root, "conversations", c + ".db")
+db = os.path.join(profile, "antigravity-cli", "conversations", cid + ".db")
+if cid and os.path.exists(db):
     blob = b""
     for f in (db, db + "-wal"):
         if os.path.exists(f): blob += open(f, "rb").read()
-    for m in re.finditer(rb"gemini-(?:[0-9][0-9a-z.\-]*image|nano-banana[0-9a-z.\-]*)", blob):
+    for m in re.finditer(rb"gemini-[0-9][0-9a-z.\-]*image", blob):
         s = m.start(); n = blob[s - 1] if s else 0
         name = blob[s:s + n].decode("ascii", "replace") if 10 <= n <= 60 else m.group().decode()
         if re.fullmatch(r"gemini-[0-9a-z.\-]+", name) and name not in models: models.append(name)
 last = calls[-1] if calls else {}
-print(json.dumps({"cid": cid, "calls": len(calls), "saved": saved, "tool_s": tool_s, "route": route,
+print(json.dumps({"cid": cid, "calls": len(calls), "saved": saved, "tool_s": tool_s,
                   "passed_prompt": last.get("Prompt", ""), "passed_aspect": last.get("AspectRatio", ""),
                   "passed_refs": last.get("ImagePaths", []), "models": models, "response": response.strip()}))
 PY
@@ -342,7 +322,7 @@ PY
 field() { python3 -c 'import json,sys;v=json.loads(sys.argv[1])[sys.argv[2]];print(", ".join(v) if isinstance(v,list) else v)' "$meta" "$1"; }
 cid="$(field cid)"; calls="$(field calls)"; img="$(field saved)"; tool_s="$(field tool_s)"
 passed_prompt="$(field passed_prompt)"; passed_aspect="$(field passed_aspect)"
-passed_refs="$(field passed_refs)"; painter_ids="$(field models)"; route="$(field route)"
+passed_refs="$(field passed_refs)"; painter_ids="$(field models)"
 
 if [[ -z "$img" || ! -f "$img" ]]; then
   # The helper can succeed while the image tool itself is out of quota (seen 2026-09-26):
@@ -353,18 +333,8 @@ if [[ -z "$img" || ! -f "$img" ]]; then
     echo "(workdir kept: $root)" >&2
     exit 1
   fi
-  # Google's image model can be full while the helper is fine (seen 2026-12-29, HTTP 503).
-  if grep -qiE "no capacity available|HTTP 503|code 503" "$log"; then
-    echo "$me: busy (capacity): Google's image model has no room right now (503). Busy is not broken: try again in a minute, another painter, or --painter auto." >&2
-    echo "(workdir kept: $root)" >&2
-    exit 1
-  fi
   echo "$me: agy finished but no generate_image output was found (tool calls seen: ${calls}). The tool may not have been called." >&2
   tail -n 10 "$log" >&2; echo "(workdir kept: $root)" >&2
-  # Logged in is not the same as able to paint: when the helper never reached the image tool,
-  # leave a note `subpowers powers` and `doctor` read. A tool call that failed is not that.
-  [[ "$calls" == "0" ]] && { mkdir -p "$(dirname "$health")" && printf '%s, agy %s: the helper answered but never reached the image tool\n' \
-      "$(date +%F)" "$("$AGY" --version 2>/dev/null | head -n 1)" >"$health"; } 2>/dev/null || true
   exit 1
 fi
 # The plan has paid for this image: any failure from here on is a delivery failure,
@@ -458,7 +428,7 @@ if [[ -n "$painter_ids" ]]; then
   first="${painter_ids%%,*}"
   painter="${painter_ids} ($(label_for "$first")), chosen server-side by Antigravity; recorded in the step record"
 else
-  painter="not recorded in the step (server-chosen; last seen 2026-12-28: gemini-nano-banana-3)"
+  painter="not recorded in the step (server-chosen; last seen 2026-09-25: gemini-3.1-flash-image)"
 fi
 
 {
@@ -476,7 +446,7 @@ fi
   echo "  driver model: ${used} (chain: ${chain}; effort ${effort})"
   echo "  image model: ${painter}"
   echo "  C2PA: ${c2pa}"
-  echo "  generate_image calls: ${calls}; route: ${route:-unknown}; tool time: ${tool_s:-not reported}${tool_s:+s}; door wall: ${wall}s"
+  echo "  generate_image calls: ${calls}; tool time: ${tool_s}s; door wall: ${wall}s"
   echo "  aspect requested: ${aspect}; aspect passed: ${passed_aspect:-<default 1:1>}"
   echo "  references: ${n}${refs[0]+ ($(printf '%s ' "${refs[@]}"))}; passed ImagePaths: ${passed_refs:-none}"
   echo "  requested size: ${size:-model choice}"
@@ -489,7 +459,6 @@ fi
 } > "${stem}.prompt.txt" || exit 5   # bash 3.2 does not stop on a failed redirect of a { } group
 
 echo "$me: painted by ${painter_ids:-server-chosen model}; driver=${used}; refs=${n}; ${dims}; ${wall}s" >&2
-rm -f "$health" 2>/dev/null || true   # it painted: any earlier "cannot paint" note is stale
 if [[ -z "${AGY_IMAGE_KEEP_WORKDIR:-}" ]]; then
   rm -rf "$root" 2>/dev/null || true   # only the temp profile this run created
 else

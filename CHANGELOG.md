@@ -2,17 +2,6 @@
 
 One line per change, with the why. Newest first.
 
-## [Unreleased]
-
-### Fixed
-- The Google painter paints again on agy 1.6. agy moved `generate_image` out of the helper's own tools into a built-in `image-generator` subagent, and the painter's prompt forbade subagents, so every run answered in text and exited 1 while `subpowers powers` still said ON. The prompt now allows the tool directly or through that one subagent, and the receipt, references and painter model are read from the subagent's conversation. Seen live on 2026-12-28 (agy 1.6.5).
-- A run where the helper answers but never reaches the image tool leaves a note at `~/.subpowers/broken-antigravity`. `subpowers powers` shows that painter as BROKEN instead of ON, `subpowers doctor` FAILs it and leaves it out of READY, and `doctor --smoke` rechecks it. The next good paint removes the note. An empty quota or a busy server does not count as broken.
-- Google answering "No capacity available" (HTTP 503) now says `busy (capacity)` instead of "the tool may not have been called". Seen live on 2026-12-29.
-
-### Added
-- The Google receipt names the route that painted (`direct` or `image-generator subagent`).
-- Tests for the subagent route, the BROKEN state in `powers` and `doctor`, and `auto` moving on when Google's helper never paints (26 new checks).
-
 ## [0.3.2] - 2026-09-26
 
 ### Added

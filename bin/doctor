@@ -41,7 +41,7 @@ warn() { printf '  WARN  %s\n' "$1"; }
 info() { printf '  INFO  %s\n' "$1"; }
 fail() { printf '  FAIL  %s\n' "$1"; }
 off()  { printf '  OFF   %s\n' "$1"; }
-ready=(); recheck=()
+ready=()
 
 echo "subpowers doctor ($skill)"
 if command -v python3 >/dev/null 2>&1; then pass "python3: $(python3 --version 2>&1)"
@@ -132,7 +132,7 @@ print((msg or "no answer before the timeout").split(", url:")[0][:160])' 2>/dev/
   [[ -n "$cg_ok" ]] && ready+=(chatgpt)
 fi
 
-echo "Antigravity painter (Google Nano Banana, your Google AI plan)"
+echo "Antigravity painter (Google Nano Banana 2, your Google AI plan)"
 AGY="$(command -v agy 2>/dev/null || true)"; [[ -z "$AGY" && -x "$HOME/.local/bin/agy" ]] && AGY="$HOME/.local/bin/agy"
 if [[ -z "$AGY" ]]; then
   off "Antigravity CLI not installed -> curl -fsSL https://antigravity.google/cli/install.sh | bash   then run agy once"
@@ -153,16 +153,8 @@ if found:
     v = found[max(found)]; print(v.get(effort) or v.get("high") or next(iter(v.values())))
 ' "$effort" <<<"$models" 2>/dev/null)"; fi
     pass "logged in (helper model: ${helper:-agy default}, effort ${effort})"
-    info "painter = Google's image model, chosen by Google on every call (gemini-nano-banana-3 as of 2026-12)"
-    # Logged in is not the same as able to paint: antigravity-image leaves this note when the
-    # helper answers but never reaches the image tool (agy 1.6 moved it, 2026-12-28).
-    broken="${SUBPOWERS_HOME:-$HOME/.subpowers}/broken-antigravity"
-    if [[ -s "$broken" ]]; then
-      fail "last paint failed ($(head -n 1 "$broken")) -> subpowers doctor --smoke paints one test image; if that fails too, agy changed how it paints: subpowers canary, then report it"
-      recheck+=(antigravity)
-    else
-      ready+=(antigravity)
-    fi
+    info "painter = Google's image model, chosen by Google on every call (Nano Banana 2 as of 2026-09)"
+    ready+=(antigravity)
   else
     fail "agy is installed but not logged in -> run agy once in a terminal and sign in"
   fi
@@ -198,12 +190,11 @@ else
 fi
 
 if [[ -n "$smoke" ]]; then
-  for p in ${ready[@]+"${ready[@]}"} ${recheck[@]+"${recheck[@]}"}; do
+  for p in ${ready[@]+"${ready[@]}"}; do
     out="${TMPDIR:-/tmp}/subpowers-smoke-$p.png"
     echo "  ....  $p: making one test image"
     if got="$(bash "$here/${p}-image" "a red ceramic coffee mug on a white table, soft window light, product photo, no text" "$out")"; then
       pass "$p smoke image: $got (receipt: ${got%.*}.prompt.txt)"
-      case " ${recheck[*]+${recheck[*]}} " in *" $p "*) ready+=("$p") ;; esac   # it paints again
     else
       fail "$p smoke image failed (see the error above)"
     fi

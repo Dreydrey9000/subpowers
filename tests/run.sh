@@ -146,56 +146,6 @@ else check "jpeg at the painter's 1376x768" img "$C/out/harbor.jpg" jpeg 1376x76
 check "receipt" test -f "$C/out/harbor.prompt.txt"
 check "one paint" paints 1 agy
 
-newcase "antigravity: agy 1.6 paints through its image-generator subagent"
-python3 -c 'import sys; sys.path.insert(0, sys.argv[1]); import fakeimg; fakeimg.png(sys.argv[2], 800, 600)' "$stubs" "$C/ref.png"
-run STUB_AGY_SUBAGENT=1 bash "$bin/antigravity-image" "a red mug" "$C/out/mug.png" --size 1024x1024 --ref "$C/ref.png"
-check "exit 0" exits 0
-check "one paint" paints 1 agy
-check "receipt names the route" has "$C/out/mug.prompt.txt" "route: image-generator subagent"
-check "receipt has the prompt the tool got" hasnt "$C/out/mug.prompt.txt" "not found in transcript"
-check "receipt has the reference the tool got" has "$C/out/mug.prompt.txt" "passed ImagePaths: .*ref1\.png"
-check "receipt names the painter model" has "$C/out/mug.prompt.txt" "image model: gemini-nano-banana-3"
-check "no warning about the tool call" hasnt "$C/stderr" "WARNING.*(generate_image|ImagePaths)"
-
-newcase "antigravity: a helper that never paints is marked, and powers and doctor say so"
-run STUB_AGY_NO_TOOL=1 bash "$bin/antigravity-image" "a red mug" "$C/out/mug.png"
-check "exit 1" exits 1
-check "nothing painted" paints 0
-check "marked broken" test -s "$C/home/.subpowers/broken-antigravity"
-run bash "$bin/subpowers" powers
-check "powers: antigravity is not ON" has "$C/stdout" "antigravity +BROKEN"
-check "powers: chatgpt still ON" has "$C/stdout" "chatgpt +ON"
-run bash "$bin/doctor"
-check "doctor FAILs it" has "$C/stdout" "FAIL .*last paint failed"
-check "doctor leaves it out of READY" has "$C/stdout" "READY: .*chatgpt grok$"
-run bash "$bin/antigravity-image" "a red mug" "$C/out/mug.png"
-check "a good paint clears the mark" test ! -e "$C/home/.subpowers/broken-antigravity"
-run bash "$bin/subpowers" powers
-check "powers: ON again" has "$C/stdout" "antigravity +ON"
-
-newcase "antigravity: an empty quota is dry, not broken"
-run STUB_AGY_IMAGE_QUOTA=1 bash "$bin/antigravity-image" "a red mug" "$C/out/mug.png"
-check "exit 1" exits 1
-check "not marked broken" test ! -e "$C/home/.subpowers/broken-antigravity"
-
-newcase "antigravity: a full image model is busy, not broken"
-run STUB_AGY_IMAGE_BUSY=1 bash "$bin/antigravity-image" "a red mug" "$C/out/mug.png"
-check "exit 1" exits 1
-check "says busy" has "$C/stderr" "busy \(capacity\)"
-check "not marked broken" test ! -e "$C/home/.subpowers/broken-antigravity"
-
-newcase "front door: auto moves on when Google's helper never paints"
-run STUB_CODEX_LOGGED_OUT=1 STUB_AGY_NO_TOOL=1 bash "$bin/subpowers" image "a red mug" "$C/out/mug.png"
-check "exit 0" exits 0
-check "grok painted it" paints 1 grok
-check "says google failed" has "$C/stderr" "antigravity failed"
-
-newcase "doctor: --smoke rechecks a painter marked broken"
-mkdir -p "$C/home/.subpowers"; echo "2026-12-28 agy 1.6.5: the helper never called the image tool" >"$C/home/.subpowers/broken-antigravity"
-run bash "$bin/doctor" --smoke
-check "smoke paints with it" has "$C/stdout" "PASS +antigravity smoke image"
-check "READY includes it again" has "$C/stdout" "READY: .*antigravity"
-
 newcase "grok: text only, png at 1920x1080"
 run bash "$bin/grok-image" "a fox on a rooftop" "$C/out/fox.png" --size 1920x1080
 check "exit 0" exits 0

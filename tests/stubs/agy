@@ -92,28 +92,6 @@ elif "-p" in cmd:
         print(json.dumps({"result": {"conversation_id": cid, "status": "SUCCESS",
                                      "response": "The image generation request failed because the quota is exhausted."}}))
         sys.exit(0)
-    # agy 1.6 (real 2026-12-28): the helper has no generate_image of its own, only an
-    # image-generator subagent. Told not to use a subagent it answers in text and paints nothing.
-    via_sub = bool(os.environ.get("STUB_AGY_SUBAGENT"))
-    if os.environ.get("STUB_AGY_NO_TOOL") or (via_sub and "image-generator" not in task):
-        print(json.dumps({"init": {"conversation_id": cid}}))
-        print(json.dumps({"result": {"conversation_id": cid, "status": "SUCCESS", "response":
-                          "I cannot complete this request because the built-in `generate_image` tool is not "
-                          "available in this session's toolset."}}))
-        sys.exit(0)
-    if os.environ.get("STUB_AGY_IMAGE_BUSY"):  # the subagent calls the tool, Google has no room (real 2026-12-29)
-        sub = str(uuid.uuid4())
-        base = os.path.join(profile, "antigravity-cli", "brain")
-        os.makedirs(os.path.join(base, cid, ".system_generated", "subagents"))
-        open(os.path.join(base, cid, ".system_generated", "subagents", sub + ".json"), "w").write("{}")
-        os.makedirs(os.path.join(base, sub, ".system_generated", "logs"))
-        with open(os.path.join(base, sub, ".system_generated", "logs", "transcript_full.jsonl"), "w") as f:
-            f.write(json.dumps({"tool_calls": [{"name": "generate_image", "args": {"Prompt": "x"}}]}) + "\n")
-        print(json.dumps({"init": {"conversation_id": cid}}))
-        print(json.dumps({"result": {"conversation_id": cid, "status": "SUCCESS", "response":
-                          "Error: image failed to generate: transport error (Unavailable, HTTP 503): No capacity "
-                          "available for model gemini-nano-banana-3 on the server: UNAVAILABLE (code 503)"}}))
-        sys.exit(0)
     brain = os.path.join(profile, "antigravity-cli", "brain", cid)
     os.makedirs(os.path.join(brain, ".system_generated", "logs"), exist_ok=True)
     w, h = _stub.DIMS[aspect]
@@ -121,31 +99,6 @@ elif "-p" in cmd:
     fakeimg.jpeg(saved, w, h, b"c2pa Google C2PA Core Generator Library Created by Google Generative AI")
     _stub.painted("agy", saved)
     prompt = re.search(r"PROMPT: (.*?)\n\nRequirements:", task, re.S).group(1)
-    if via_sub:  # the tool call, the media record and the model name live in the subagent's own conversation
-        sub = str(uuid.uuid4())
-        os.makedirs(os.path.join(brain, ".system_generated", "subagents"))
-        with open(os.path.join(brain, ".system_generated", "subagents", sub + ".json"), "w") as f:
-            f.write(json.dumps({"conversationId": sub, "subagentDescriptor": {"typeName": "image-generator"}}))
-        with open(os.path.join(brain, ".system_generated", "logs", "transcript_full.jsonl"), "w") as f:
-            f.write(json.dumps({"tool_calls": [{"name": "invoke_subagent", "args": {
-                "Prompt": prompt, "Role": "Image Generator", "TypeName": "image-generator"}}]}) + "\n")
-        sbrain = os.path.join(profile, "antigravity-cli", "brain", sub, ".system_generated", "logs")
-        os.makedirs(sbrain)
-        with open(os.path.join(sbrain, "transcript_full.jsonl"), "w") as f:
-            f.write(json.dumps({"tool_calls": [{"name": "generate_image", "args": {
-                "Prompt": prompt, "AspectRatio": aspect, "ImageName": "door_image", "ImagePaths": refs}}]}) + "\n")
-            f.write(json.dumps({"media": [{"mime_type": "image/jpeg", "uri": "file://" + saved}]}) + "\n")
-        conv = os.path.join(profile, "antigravity-cli", "conversations")
-        os.makedirs(conv, exist_ok=True)
-        name = b"gemini-nano-banana-3"
-        with open(os.path.join(conv, sub + ".db"), "wb") as f:
-            f.write(b"SQLite format 3\x00" + b"\x0a" + bytes([len(name)]) + name + b"\x00")
-        print(json.dumps({"init": {"conversation_id": cid}}))
-        print(json.dumps({"step_update": {"conversation_id": cid, "step_type": "subagent", "state": "DONE",
-                                          "tool_name": "invoke_subagent", "subagent_info": {"subagents": [
-                                              {"type_name": "image-generator", "conversation_id": sub}]}}}))
-        print(json.dumps({"result": {"conversation_id": cid, "status": "SUCCESS", "response": saved}}))
-        sys.exit(0)
     with open(os.path.join(brain, ".system_generated", "logs", "transcript_full.jsonl"), "w") as f:
         f.write(json.dumps({"tool_calls": [{"name": "generate_image", "args": {
             "Prompt": prompt, "AspectRatio": aspect, "ImageName": "door_image", "ImagePaths": refs}}]}) + "\n")
